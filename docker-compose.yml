@@ -6,7 +6,7 @@ services:
     image: disk-monitor-builder:latest
     environment:
       - APP_NAME=disk-monitor
-      - APP_VERSION=${APP_VERSION:-0.1.0-stage1}
+      - APP_VERSION=${APP_VERSION:-0.2.0-stage2}
     volumes:
       - .:/src
       - ./dist:/out

@@ -6,10 +6,10 @@ ENV CGO_ENABLED=0 \
     GOOS=windows \
     GOARCH=amd64 \
     APP_NAME=disk-monitor \
-    APP_VERSION=0.1.0-stage1
+    APP_VERSION=0.2.0-stage2
 
-# Cache Go module metadata
-COPY go.mod ./
+# Cache Go module dependencies
+COPY go.mod go.sum* ./
 RUN go mod download
 
 # Copy sources so the image works both standalone and with a live /src bind mount
