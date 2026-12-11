@@ -3,3 +3,5 @@
 .vscode
 dist
 *.exe
+logs
+*.jsonl

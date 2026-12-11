@@ -2,6 +2,10 @@
 /dist/
 *.exe
 
+# Local telemetry logs
+/logs/
+*.jsonl
+
 # IDE files
 .idea/
 .vscode/
