@@ -120,6 +120,35 @@ func (b *Buffer) DrainAll() []BucketRecord {
 	return records
 }
 
+// Snapshot returns a sorted copy of all buckets currently in RAM without removing them.
+func (b *Buffer) Snapshot() []BucketRecord {
+	b.mu.Lock()
+	if len(b.entries) == 0 {
+		b.mu.Unlock()
+		return nil
+	}
+	records := make([]BucketRecord, 0, len(b.entries))
+	for key, val := range b.entries {
+		records = append(records, b.toRecord(key, val))
+	}
+	b.mu.Unlock()
+
+	sortRecords(records)
+	return records
+}
+
+// PruneOlderThan removes buckets strictly older than cutoff to bound RAM usage for live views.
+func (b *Buffer) PruneOlderThan(cutoff time.Time) {
+	cutNano := cutoff.UTC().UnixNano()
+	b.mu.Lock()
+	for key := range b.entries {
+		if key.BucketUnixNano < cutNano {
+			delete(b.entries, key)
+		}
+	}
+	b.mu.Unlock()
+}
+
 // Requeue merges previously drained records back into RAM if a disk flush fails transiently.
 func (b *Buffer) Requeue(records []BucketRecord) {
 	if len(records) == 0 {

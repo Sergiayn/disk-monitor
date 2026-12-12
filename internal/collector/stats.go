@@ -90,6 +90,11 @@ func (a *Aggregator) RecordFilteredOut() {
 
 // Record adds one disk I/O operation to the in-memory aggregates.
 func (a *Aggregator) Record(diskNumber uint32, logicalVolume string, pid uint32, processName string, dir etw.Direction, bytes uint64) {
+	a.RecordBatch(diskNumber, logicalVolume, pid, processName, dir, 1, bytes)
+}
+
+// RecordBatch adds a pre-aggregated batch of ops and bytes (e.g. from a JSONL bucket record).
+func (a *Aggregator) RecordBatch(diskNumber uint32, logicalVolume string, pid uint32, processName string, dir etw.Direction, ops uint64, bytes uint64) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
@@ -111,18 +116,18 @@ func (a *Aggregator) Record(diskNumber uint32, logicalVolume string, pid uint32,
 
 	switch dir {
 	case etw.DirectionRead:
-		a.total.ReadOps++
+		a.total.ReadOps += ops
 		a.total.ReadBytes += bytes
-		dc.ReadOps++
+		dc.ReadOps += ops
 		dc.ReadBytes += bytes
-		pe.counters.ReadOps++
+		pe.counters.ReadOps += ops
 		pe.counters.ReadBytes += bytes
 	case etw.DirectionWrite:
-		a.total.WriteOps++
+		a.total.WriteOps += ops
 		a.total.WriteBytes += bytes
-		dc.WriteOps++
+		dc.WriteOps += ops
 		dc.WriteBytes += bytes
-		pe.counters.WriteOps++
+		pe.counters.WriteOps += ops
 		pe.counters.WriteBytes += bytes
 	}
 }

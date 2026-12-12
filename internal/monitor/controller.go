@@ -50,6 +50,8 @@ type StatusSnapshot struct {
 	FilterDesc    string
 	OutPath       string
 	Summary       collector.Snapshot
+	LiveBuckets   []storage.BucketRecord // chronological live session buckets
+	RecentBuckets []storage.BucketRecord // newest-first slice for live Data table
 	FlushStats    storage.FlusherStats
 	DroppedEvents uint64
 	Logs          []string
@@ -69,6 +71,7 @@ type Controller struct {
 	session       *etw.Session
 	flusher       *storage.Flusher
 	agg           *collector.Aggregator
+	liveBuf       *storage.Buffer
 	autoStopTimer *time.Timer
 	logs          []string
 }
@@ -154,6 +157,7 @@ func (c *Controller) Start(cfg Config) error {
 
 	resolver := procinfo.NewResolver()
 	agg := collector.NewAggregator()
+	liveBuf := storage.NewBuffer(cfg.BucketSize)
 
 	session, err := etw.Start(etw.Handlers{
 		OnThread: func(tid, pid uint32) {
@@ -171,6 +175,10 @@ func (c *Controller) Start(cfg Config) error {
 			pid, procName := resolver.Resolve(ev.IssuingTID, ev.HeaderPID)
 			physDisk := topology.PhysicalDiskName(ev.DiskNumber)
 			agg.Record(ev.DiskNumber, vol, pid, procName, ev.Direction, uint64(ev.TransferSize))
+			if n := liveBuf.Add(ev.Timestamp, physDisk, vol, pid, procName, ev.Direction, uint64(ev.TransferSize)); n > 20000 {
+				// Bound live view retention to last 30 minutes under heavy sustained I/O.
+				liveBuf.PruneOlderThan(time.Now().Add(-30 * time.Minute))
+			}
 			if flusher != nil {
 				flusher.Add(ev.Timestamp, physDisk, vol, pid, procName, ev.Direction, uint64(ev.TransferSize))
 			}
@@ -192,6 +200,7 @@ func (c *Controller) Start(cfg Config) error {
 	c.session = session
 	c.flusher = flusher
 	c.agg = agg
+	c.liveBuf = liveBuf
 
 	if cfg.Duration > 0 {
 		c.autoStopTimer = time.AfterFunc(cfg.Duration, func() {
@@ -282,6 +291,11 @@ func (c *Controller) Status() StatusSnapshot {
 
 	if c.agg != nil {
 		snap.Summary = c.agg.Snapshot()
+	}
+	if c.liveBuf != nil {
+		live := c.liveBuf.Snapshot()
+		snap.LiveBuckets = live
+		snap.RecentBuckets = LatestRecords(live, 250)
 	}
 	if c.flusher != nil {
 		snap.FlushStats = c.flusher.Stats()
