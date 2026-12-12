@@ -1,0 +1,89 @@
+name: Build Windows EXE (Manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Версия сборки (заголовок окна, имя артефакта и тег релиза)"
+        required: false
+        default: "1.0.0"
+        type: string
+      publish_release:
+        description: "Опубликовать .exe в GitHub Releases (хранится бессрочно)"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build disk-monitor.exe (windows/amd64)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Vet (windows/amd64) and run unit tests
+        run: |
+          GOOS=windows GOARCH=amd64 go vet ./...
+          go test -v ./...
+
+      - name: Build Windows GUI executable
+        id: build
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          APP_VERSION="${INPUT_VERSION:-1.0.0}"
+          APP_VERSION="${APP_VERSION#v}"
+          if ! printf '%s' "$APP_VERSION" | grep -Eq '^[0-9A-Za-z._-]+$'; then
+            echo "::error::Некорректная версия '$APP_VERSION'. Используйте только буквы, цифры, '.', '_' и '-'."
+            exit 1
+          fi
+
+          BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          mkdir -p dist
+
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build \
+            -trimpath \
+            -ldflags="-s -w -H=windowsgui -X main.version=${APP_VERSION} -X main.buildTime=${BUILD_TIME}" \
+            -o dist/disk-monitor.exe \
+            ./cmd/disk-monitor
+
+          (cd dist && sha256sum disk-monitor.exe > SHA256SUMS.txt)
+          ls -lh dist/disk-monitor.exe
+          cat dist/SHA256SUMS.txt
+
+          echo "version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Windows EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: disk-monitor-windows-amd64-${{ steps.build.outputs.version }}
+          path: |
+            dist/disk-monitor.exe
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Publish to GitHub Releases (optional)
+        if: ${{ inputs.publish_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_VERSION: ${{ steps.build.outputs.version }}
+        run: |
+          TAG="v${APP_VERSION}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/disk-monitor.exe dist/SHA256SUMS.txt --clobber
+          else
+            gh release create "$TAG" dist/disk-monitor.exe dist/SHA256SUMS.txt \
+              --title "Disk Monitor ${TAG}" \
+              --notes "Собрано вручную через GitHub Actions из коммита \`${GITHUB_SHA}\`."
+          fi

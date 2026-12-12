@@ -121,3 +121,27 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 -RebuildImage
 ```powershell
 docker compose down --rmi all --volumes --remove-orphans; docker image rm -f disk-monitor-builder:latest 2>$null; docker builder prune -f
 ```
+
+---
+
+## Ручная сборка `.exe` на GitHub (GitHub Actions)
+
+В репозитории настроен workflow [`.github/workflows/build-windows.yml`](.github/workflows/build-windows.yml) с запуском **исключительно вручную** (`workflow_dispatch`) — автоматическая сборка при `push` или Pull Request отключена.
+
+### Как собрать и скачать `disk-monitor.exe`
+
+1. Откройте репозиторий на GitHub и перейдите во вкладку **Actions**.
+2. В левом меню выберите **Build Windows EXE (Manual)**.
+3. Нажмите кнопку **Run workflow** и при необходимости задайте параметры:
+   - **version** — версия сборки (по умолчанию `1.0.0`, отображается в заголовке окна, имени артефакта и теге релиза).
+   - **publish_release** — включено по умолчанию (`true`): помимо артефакта готовые `disk-monitor.exe` и `SHA256SUMS.txt` сразу публикуются в разделе **Releases** репозитория (при желании галочку можно снять для тестовой сборки только в Artifacts).
+4. Дождитесь завершения задачи (`go vet`, `go test`, кросс-компиляция `windows/amd64` с `-H=windowsgui` и вшитой иконкой) — обычно ~20–30 секунд.
+5. Скачайте файл любым удобным способом:
+   - **Releases** (рекомендуется): на главной странице репозитория в правом блоке **Releases** — прямая ссылка на `disk-monitor.exe` без распаковки архива.
+   - **Artifacts**: внизу страницы завершённого запуска в блоке **Artifacts** (`disk-monitor-windows-amd64-<версия>.zip`).
+
+### Срок хранения собранного `.exe`
+
+- **Workflow Artifacts**: хранятся по умолчанию **90 дней** (срок можно изменить в **Settings → Actions → General → Artifact and log retention**, от 1 до 90 дней для публичных репозиториев и до 400 дней для корпоративных тарифов). После истечения срока архив удаляется автоматически.
+- **GitHub Releases**: прикреплены к самому репозиторию (вкладка **Releases**, создаётся git-тег `v<версия>`) и хранятся **бессрочно**, пока вы сами не удалите релиз или репозиторий (лимит на один файл — до 2 ГБ; ваш `disk-monitor.exe` весит ~3 МБ).
+
