@@ -12,7 +12,7 @@ import (
 )
 
 var (
-	version   = "0.4.0-stage4"
+	version   = "1.0.0"
 	buildTime = "dev"
 )
 

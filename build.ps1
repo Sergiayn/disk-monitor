@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Version = "0.4.0-stage4",
+    [string]$Version = "1.0.0",
     [switch]$RebuildImage
 )
 

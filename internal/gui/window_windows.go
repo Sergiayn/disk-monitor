@@ -41,7 +41,13 @@ const (
 	// Button / Edit / ComboBox / Static styles
 	bsPushButton    = 0x00000000
 	bsDefPushButton = 0x00000001
+	bsAutoCheckBox  = 0x00000003
 	bsGroupBox      = 0x00000007
+
+	bmGetCheck   = 0x00F0
+	bmSetCheck   = 0x00F1
+	bstUnchecked = 0
+	bstChecked   = 1
 
 	esAutoHScroll = 0x0080
 	esAutoVScroll = 0x0040
@@ -58,6 +64,7 @@ const (
 	lvsShowSelAlways = 0x0008
 
 	lvsExGridLines    = 0x0001
+	lvsExCheckBoxes   = 0x0004
 	lvsExFullRowSel   = 0x0020
 	lvsExDoubleBuffer = 0x00010000
 
@@ -96,19 +103,23 @@ const (
 	lvmDeleteAllItems         = 0x1009
 	lvmEnsureVisible          = 0x1013
 	lvmGetTopIndex            = 0x1027
+	lvmSetItemState           = 0x102B
 	lvmSetExtendedListViewSty = 0x1036
 	lvmInsertItemW            = 0x104D
 	lvmInsertColumnW          = 0x1061
 	lvmSetItemTextW           = 0x1074
 
-	lvcfFmt     = 0x0001
-	lvcfWidth   = 0x0002
-	lvcfText    = 0x0004
-	lvcfSubItem = 0x0008
-	lvcfmtLeft  = 0x0000
-	lvcfmtRight = 0x0001
-	lvifText    = 0x0001
+	lvcfFmt            = 0x0001
+	lvcfWidth          = 0x0002
+	lvcfText           = 0x0004
+	lvcfSubItem        = 0x0008
+	lvcfmtLeft         = 0x0000
+	lvcfmtRight        = 0x0001
+	lvifText           = 0x0001
+	lvifState          = 0x0008
+	lvisStateImageMask = 0xF000
 
+	lvnItemChanged = ^uint32(101 - 1) // (uint32)(-101)
 	lvnColumnClick = ^uint32(108 - 1) // (uint32)(-108)
 
 	// Drawing, Z-order, mouse tracking, virtual keys
@@ -117,15 +128,15 @@ const (
 	swpNoMove     = 0x0002
 	swpNoActivate = 0x0010
 
-	dtCenter     = 0x00000001
-	dtVCenter    = 0x00000004
-	dtSingleLine = 0x00000020
-	dtNoPrefix   = 0x00000800
+	dtCenter      = 0x00000001
+	dtVCenter     = 0x00000004
+	dtSingleLine  = 0x00000020
+	dtNoPrefix    = 0x00000800
 	bkTransparent = 1
-	srcCopy      = 0x00CC0020
-	tmeLeave     = 0x00000002
-	vkLeft       = 0x25
-	vkRight      = 0x27
+	srcCopy       = 0x00CC0020
+	tmeLeave      = 0x00000002
+	vkLeft        = 0x25
+	vkRight       = 0x27
 
 	// Colors, cursors, fonts, icons, show states, message boxes
 	colorBtnFace      = 15
@@ -189,7 +200,24 @@ const (
 	idLvProcesses     = 204
 	idLvRecent        = 205
 
-	idEditChartPlaceholder = 300
+	idChartComboSource  = 301
+	idChartBtnLoad      = 302
+	idChartBtnPick      = 303
+	idChartComboMetric  = 304
+	idChartComboDir     = 305
+	idChartBtnZoomIn    = 306
+	idChartBtnZoomOut   = 307
+	idChartBtnPanLeft   = 308
+	idChartBtnPanRight  = 309
+	idChartBtnResetZoom = 310
+	idChartChkGaps      = 311
+	idChartCanvas       = 312
+	idChartLvVols       = 313
+	idChartBtnVolAll    = 314
+	idChartBtnVolNone   = 315
+	idChartLvProcs      = 316
+	idChartBtnProcAll   = 317
+	idChartBtnProcNone  = 318
 )
 
 var (
@@ -430,9 +458,11 @@ type appWindow struct {
 	hInstance windows.Handle
 	hwnd      windows.HWND
 
-	fontUI   windows.Handle
-	fontBold windows.Handle
-	fontMono windows.Handle
+	fontUI        windows.Handle
+	fontBold      windows.Handle
+	fontMono      windows.Handle
+	fontSmall     windows.Handle
+	fontSmallBold windows.Handle
 
 	// Persistent top bar (visible on all 3 tabs)
 	btnStart   windows.HWND
@@ -484,9 +514,31 @@ type appWindow struct {
 	grpRecent       windows.HWND
 	lvRecent        windows.HWND
 
-	// Tab 2: График (Stage 5 placeholder)
-	grpChart             windows.HWND
-	editChartPlaceholder windows.HWND
+	// Tab 2: График (Interactive Win32 GDI)
+	lblChartSource   windows.HWND
+	chartComboSource windows.HWND
+	btnChartLoad     windows.HWND
+	btnChartPick     windows.HWND
+	lblChartMetric   windows.HWND
+	chartComboMetric windows.HWND
+	lblChartDir      windows.HWND
+	chartComboDir    windows.HWND
+	btnChartZoomIn   windows.HWND
+	btnChartZoomOut  windows.HWND
+	btnChartPanLeft  windows.HWND
+	btnChartPanRight windows.HWND
+	btnChartReset    windows.HWND
+	chkChartGaps     windows.HWND
+	lblChartZoom     windows.HWND
+	chartCanvas      windows.HWND
+	grpChartVols     windows.HWND
+	btnChartVolAll   windows.HWND
+	btnChartVolNone  windows.HWND
+	lvChartVols      windows.HWND
+	grpChartProcs    windows.HWND
+	btnChartProcAll  windows.HWND
+	btnChartProcNone windows.HWND
+	lvChartProcs     windows.HWND
 
 	// Tab control groups for instant show/hide switching
 	tab0Controls []windows.HWND
@@ -496,14 +548,31 @@ type appWindow struct {
 	// UI state
 	diskChoices    []string
 	lastParamLog   string
-	lastChartText  string
 	lastDataKey    string
+	lastChartKey   string
 	lastRunning    bool
 	dataSource     monitor.DataSource
 	loadedHistory  *monitor.LoadedHistory
 	lastHistoryDir string
 	procSortCol    int32
 	procSortAsc    bool
+
+	// Interactive chart state
+	chartMetric          monitor.ChartMetric
+	chartDir             monitor.ChartDirection
+	chartCompressGaps    bool
+	chartViewport        monitor.ChartViewport
+	chartVolSel          *monitor.FilterSelection
+	chartProcSel         *monitor.FilterSelection
+	chartVolItems        []monitor.ChartFilterItem
+	chartProcItems       []monitor.ChartFilterItem
+	chartRawRecords      []storage.BucketRecord
+	chartRawCount        int
+	chartSeries          monitor.ChartSeries
+	chartHover           chartHoverState
+	chartDrag            chartDragState
+	chartTracking        bool
+	updatingChartFilters bool
 }
 
 // Run launches the native Win32 desktop GUI window without a console window.
@@ -517,17 +586,23 @@ func Run(initialCfg monitor.Config, version, buildTime string) error {
 	ctrl, topoErr := monitor.NewController()
 
 	app := &appWindow{
-		ctrl:        ctrl,
-		initialCfg:  initialCfg,
-		version:     version,
-		buildTime:   buildTime,
-		isElevated:  uac.IsElevated(),
-		dpi:         getSystemDPI(),
-		activeTab:   tabParams,
-		hoverTab:    -1,
-		dataSource:  monitor.SourceLive,
-		procSortCol: 8, // Default sort by "Всего (байт)" descending
-		procSortAsc: false,
+		ctrl:              ctrl,
+		initialCfg:        initialCfg,
+		version:           version,
+		buildTime:         buildTime,
+		isElevated:        uac.IsElevated(),
+		dpi:               getSystemDPI(),
+		activeTab:         tabParams,
+		hoverTab:          -1,
+		dataSource:        monitor.SourceLive,
+		procSortCol:       8, // Default sort by "Всего (байт)" descending
+		procSortAsc:       false,
+		chartMetric:       monitor.MetricBytes,
+		chartDir:          monitor.DirBoth,
+		chartCompressGaps: true,
+		chartViewport:     monitor.NewChartViewport(),
+		chartVolSel:       monitor.NewFilterSelection(),
+		chartProcSel:      monitor.NewFilterSelection(),
 	}
 	activeApp = app
 	defer func() { activeApp = nil }()
@@ -571,9 +646,23 @@ func Run(initialCfg monitor.Config, version, buildTime string) error {
 		return fmt.Errorf("RegisterClassExW(DiskMonitorTabBar) failed: %w", err)
 	}
 
+	chartClass := mustUTF16Ptr("DiskMonitorChartCanvas")
+	wcChart := wndClassExW{
+		Size:       uint32(unsafe.Sizeof(wndClassExW{})),
+		Style:      csDblClks,
+		WndProc:    syscall.NewCallback(chartCanvasWndProc),
+		Instance:   app.hInstance,
+		Cursor:     windows.Handle(cursor),
+		Background: windows.Handle(colorBtnFace + 1),
+		ClassName:  chartClass,
+	}
+	if r, _, err := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wcChart))); r == 0 {
+		return fmt.Errorf("RegisterClassExW(DiskMonitorChartCanvas) failed: %w", err)
+	}
+
 	title := fmt.Sprintf("Disk Monitor %s — Пассивный монитор дисков", version)
-	winW := app.scale(1020)
-	winH := app.scale(760)
+	winW := app.scale(1080)
+	winH := app.scale(780)
 
 	hwndRaw, _, err := procCreateWindowExW.Call(
 		0,
@@ -636,8 +725,8 @@ func mainWndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr 
 	case wmGetMinMaxInfo:
 		mmi := *(**minMaxInfo)(unsafe.Pointer(&lParam))
 		if mmi != nil {
-			mmi.MinTrackSize.X = app.scale(860)
-			mmi.MinTrackSize.Y = app.scale(600)
+			mmi.MinTrackSize.X = app.scale(900)
+			mmi.MinTrackSize.Y = app.scale(620)
 		}
 		return 0
 
@@ -653,6 +742,12 @@ func mainWndProc(hwnd windows.HWND, msg uint32, wParam, lParam uintptr) uintptr 
 			app.onNotify(nm, lParam)
 		}
 		return 0
+
+	case wmMouseWheel:
+		if app.cursorOverChart(lParam) {
+			app.handleChartMouseWheel(wParam, lParam)
+			return 0
+		}
 
 	case wmTimer:
 		if wParam == refreshTimerID {
@@ -882,6 +977,8 @@ func (a *appWindow) onCreate() {
 	a.fontUI = createFont("Segoe UI", a.scale(15), fwNormal, defaultPitch)
 	a.fontBold = createFont("Segoe UI", a.scale(15), fwSemiBold, defaultPitch)
 	a.fontMono = createFont("Consolas", a.scale(14), fwNormal, fixedPitch)
+	a.fontSmall = createFont("Segoe UI", a.scale(13), fwNormal, defaultPitch)
+	a.fontSmallBold = createFont("Segoe UI", a.scale(13), fwSemiBold, defaultPitch)
 
 	// --- Persistent Top Header Bar (visible across all tabs) ---
 	a.btnStart = a.createControl("BUTTON", "▶  Старт", wsChild|wsVisible|wsTabStop|bsDefPushButton, 0, idBtnStart, a.fontBold)
@@ -904,7 +1001,7 @@ func (a *appWindow) onCreate() {
 	// --- Custom High-Contrast Tab Strip (only occupies the header row, never overlaps tab pages) ---
 	a.tabBar = a.createControl("DiskMonitorTabBar", "", wsChild|wsVisible|wsTabStop, 0, idTabControl, a.fontBold)
 
-	// --- Tab 0: Параметры (all settings from Stage 3 + topology/event log) ---
+	// --- Tab 0: Параметры (all settings from 0.3.1-gui + topology/event log) ---
 	a.lblOutPath = a.createControl("STATIC", "Файл лога (JSONL):", wsChild|wsVisible|ssLeft, 0, 0, a.fontUI)
 	a.editOutPath = a.createControl("EDIT", a.initialCfg.OutPath, wsChild|wsVisible|wsTabStop|esAutoHScroll, wsExClientEdge, idEditOutPath, a.fontUI)
 	a.btnBrowse = a.createControl("BUTTON", "Обзор...", wsChild|wsVisible|wsTabStop|bsPushButton, 0, idBtnBrowse, a.fontUI)
@@ -940,7 +1037,7 @@ func (a *appWindow) onCreate() {
 	a.lblMaxRec = a.createControl("STATIC", "Порог буфера:", wsChild|wsVisible|ssLeft, 0, 0, a.fontUI)
 	a.editMaxRec = a.createControl("EDIT", strconv.Itoa(a.initialCfg.FlushMaxRecords), wsChild|wsVisible|wsTabStop|esAutoHScroll, wsExClientEdge, idEditMaxRec, a.fontUI)
 
-	a.lblDuration = a.createControl("STATIC", "Лимит (сек, 0=нет):", wsChild|wsVisible|ssLeft, 0, 0, a.fontUI)
+	a.lblDuration = a.createControl("STATIC", "Лимит (сек, 0=ручная):", wsChild|wsVisible|ssLeft, 0, 0, a.fontUI)
 	a.editDur = a.createControl("EDIT", strconv.FormatInt(durSec, 10), wsChild|wsVisible|wsTabStop|esAutoHScroll, wsExClientEdge, idEditDuration, a.fontUI)
 
 	a.editParamLog = a.createControl("EDIT", "", wsChild|wsVisible|wsVScroll|wsHScroll|esMultiline|esReadOnly|esAutoVScroll, wsExClientEdge, idEditParamLog, a.fontMono)
@@ -990,16 +1087,74 @@ func (a *appWindow) onCreate() {
 		a.grpProcesses, a.lvProcesses, a.grpRecent, a.lvRecent,
 	}
 
-	// --- Tab 2: График (каркас для Этапа 5) ---
-	a.editChartPlaceholder = a.createControl("EDIT", "", wsChild|wsVScroll|esMultiline|esReadOnly|esAutoVScroll, wsExClientEdge, idEditChartPlaceholder, a.fontMono)
-	a.grpChart = a.createControl("BUTTON", "График дисковой активности (каркас для Этапа 5 — GDI)", wsChild|bsGroupBox, 0, 0, a.fontBold)
+	// --- Tab 2: График (Interactive Win32 GDI) ---
+	a.lblChartSource = a.createControl("STATIC", "Источник:", wsChild|ssLeft, 0, 0, a.fontUI)
+	a.chartComboSource = a.createControl("COMBOBOX", "", wsChild|wsTabStop|wsVScroll|cbsDropDownList, 0, idChartComboSource, a.fontUI)
+	comboAdd(a.chartComboSource, "Текущий сеанс (Live)")
+	comboAdd(a.chartComboSource, "История из JSONL")
+	comboAdd(a.chartComboSource, "Файл + текущий сеанс")
+	procSendMessageW.Call(uintptr(a.chartComboSource), cbSetCurSel, uintptr(a.dataSource), 0)
+
+	a.btnChartLoad = a.createControl("BUTTON", "Загрузить JSONL", wsChild|wsTabStop|bsPushButton, 0, idChartBtnLoad, a.fontUI)
+	a.btnChartPick = a.createControl("BUTTON", "Файл...", wsChild|wsTabStop|bsPushButton, 0, idChartBtnPick, a.fontUI)
+
+	a.lblChartMetric = a.createControl("STATIC", "Метрика:", wsChild|ssLeft, 0, 0, a.fontUI)
+	a.chartComboMetric = a.createControl("COMBOBOX", "", wsChild|wsTabStop|wsVScroll|cbsDropDownList, 0, idChartComboMetric, a.fontUI)
+	comboAdd(a.chartComboMetric, "Объём (байты)")
+	comboAdd(a.chartComboMetric, "Частота (ops)")
+	procSendMessageW.Call(uintptr(a.chartComboMetric), cbSetCurSel, uintptr(a.chartMetric), 0)
+
+	a.lblChartDir = a.createControl("STATIC", "Направление:", wsChild|ssLeft, 0, 0, a.fontUI)
+	a.chartComboDir = a.createControl("COMBOBOX", "", wsChild|wsTabStop|wsVScroll|cbsDropDownList, 0, idChartComboDir, a.fontUI)
+	comboAdd(a.chartComboDir, "Оба (Чтение + Запись)")
+	comboAdd(a.chartComboDir, "Только чтение")
+	comboAdd(a.chartComboDir, "Только запись")
+	procSendMessageW.Call(uintptr(a.chartComboDir), cbSetCurSel, uintptr(a.chartDir), 0)
+
+	a.btnChartZoomIn = a.createControl("BUTTON", "+", wsChild|wsTabStop|bsPushButton, 0, idChartBtnZoomIn, a.fontBold)
+	a.btnChartZoomOut = a.createControl("BUTTON", "−", wsChild|wsTabStop|bsPushButton, 0, idChartBtnZoomOut, a.fontBold)
+	a.btnChartPanLeft = a.createControl("BUTTON", "◀", wsChild|wsTabStop|bsPushButton, 0, idChartBtnPanLeft, a.fontUI)
+	a.btnChartPanRight = a.createControl("BUTTON", "▶", wsChild|wsTabStop|bsPushButton, 0, idChartBtnPanRight, a.fontUI)
+	a.btnChartReset = a.createControl("BUTTON", "Сброс масштаба", wsChild|wsTabStop|bsPushButton, 0, idChartBtnResetZoom, a.fontUI)
+
+	a.chkChartGaps = a.createControl("BUTTON", "Скрыть разрывы > 60 сек", wsChild|wsTabStop|bsAutoCheckBox, 0, idChartChkGaps, a.fontUI)
+	if a.chartCompressGaps {
+		procSendMessageW.Call(uintptr(a.chkChartGaps), bmSetCheck, bstChecked, 0)
+	}
+	a.lblChartZoom = a.createControl("STATIC", "Масштаб: 100%  |  Колёсико: зум, перетаскивание: сдвиг", wsChild|ssRight, 0, 0, a.fontSmall)
+
+	a.chartCanvas = a.createControl("DiskMonitorChartCanvas", "", wsChild|wsTabStop, 0, idChartCanvas, a.fontUI)
+
+	a.btnChartVolAll = a.createControl("BUTTON", "Все", wsChild|wsTabStop|bsPushButton, 0, idChartBtnVolAll, a.fontSmall)
+	a.btnChartVolNone = a.createControl("BUTTON", "Снять", wsChild|wsTabStop|bsPushButton, 0, idChartBtnVolNone, a.fontSmall)
+	a.lvChartVols = a.createControl("SysListView32", "", wsChild|wsTabStop|wsBorder|lvsReport|lvsSingleSel, 0, idChartLvVols, a.fontSmall)
+	lvSetExtendedStyle(a.lvChartVols, lvsExCheckBoxes|lvsExFullRowSel|lvsExDoubleBuffer)
+	lvInsertColumn(a.lvChartVols, 0, "Том", a.scale(128), lvcfmtLeft)
+	lvInsertColumn(a.lvChartVols, 1, "Объём", a.scale(92), lvcfmtRight)
+
+	a.btnChartProcAll = a.createControl("BUTTON", "Все", wsChild|wsTabStop|bsPushButton, 0, idChartBtnProcAll, a.fontSmall)
+	a.btnChartProcNone = a.createControl("BUTTON", "Снять", wsChild|wsTabStop|bsPushButton, 0, idChartBtnProcNone, a.fontSmall)
+	a.lvChartProcs = a.createControl("SysListView32", "", wsChild|wsTabStop|wsBorder|lvsReport|lvsSingleSel, 0, idChartLvProcs, a.fontSmall)
+	lvSetExtendedStyle(a.lvChartProcs, lvsExCheckBoxes|lvsExFullRowSel|lvsExDoubleBuffer)
+	lvInsertColumn(a.lvChartProcs, 0, "Процесс (PID)", a.scale(152), lvcfmtLeft)
+	lvInsertColumn(a.lvChartProcs, 1, "Объём", a.scale(76), lvcfmtRight)
+
+	a.grpChartVols = a.createControl("BUTTON", "Логические диски", wsChild|bsGroupBox, 0, 0, a.fontBold)
+	a.grpChartProcs = a.createControl("BUTTON", "Процессы (имя / PID)", wsChild|bsGroupBox, 0, 0, a.fontBold)
 
 	a.tab2Controls = []windows.HWND{
-		a.grpChart, a.editChartPlaceholder,
+		a.lblChartSource, a.chartComboSource, a.btnChartLoad, a.btnChartPick,
+		a.lblChartMetric, a.chartComboMetric, a.lblChartDir, a.chartComboDir,
+		a.btnChartZoomIn, a.btnChartZoomOut, a.btnChartPanLeft, a.btnChartPanRight,
+		a.btnChartReset, a.chkChartGaps, a.lblChartZoom, a.chartCanvas,
+		a.grpChartVols, a.btnChartVolAll, a.btnChartVolNone, a.lvChartVols,
+		a.grpChartProcs, a.btnChartProcAll, a.btnChartProcNone, a.lvChartProcs,
 	}
 
 	// Ensure all GroupBoxes sit strictly behind their inner controls in Win32 Z-order.
-	for _, grp := range []windows.HWND{a.grpConfig, a.grpParamLog, a.grpProcesses, a.grpRecent, a.grpChart} {
+	for _, grp := range []windows.HWND{
+		a.grpConfig, a.grpParamLog, a.grpProcesses, a.grpRecent, a.grpChartVols, a.grpChartProcs,
+	} {
 		sendToBottom(grp)
 	}
 
@@ -1143,17 +1298,17 @@ func (a *appWindow) layoutParamsTab(x, y, w, h int32) {
 	moveControl(a.lblVolHint, hintX, gy+s(4), (gx+gw)-hintX, s(20))
 	gy += rowH + s(12)
 
-	// Row 4: 4 numeric fields with label-aware widths so "Лимит (сек, 0=нет):" never clips
+	// Row 4: 4 numeric fields with label-aware widths so "Лимит (сек, 0=ручная):" never clips
 	numFields := []struct {
 		lbl   windows.HWND
 		edit  windows.HWND
 		lblW  int32
 		editW int32
 	}{
-		{a.lblBucket, a.editBucket, s(104), s(62)},
-		{a.lblFlush, a.editFlush, s(92), s(62)},
-		{a.lblMaxRec, a.editMaxRec, s(106), s(70)},
-		{a.lblDuration, a.editDur, s(142), s(66)},
+		{a.lblBucket, a.editBucket, s(104), s(60)},
+		{a.lblFlush, a.editFlush, s(92), s(60)},
+		{a.lblMaxRec, a.editMaxRec, s(106), s(68)},
+		{a.lblDuration, a.editDur, s(162), s(62)},
 	}
 	usedW := int32(0)
 	for _, nf := range numFields {
@@ -1233,8 +1388,96 @@ func (a *appWindow) layoutDataTab(x, y, w, h int32) {
 
 func (a *appWindow) layoutChartTab(x, y, w, h int32) {
 	s := a.scale
-	moveControl(a.grpChart, x, y, w, h)
-	moveControl(a.editChartPlaceholder, x+s(12), y+s(24), w-s(24), h-s(36))
+	rowH := s(26)
+	gap := s(6)
+	cy := y
+
+	// Toolbar Row 1: Source + Load/Pick + Metric + Direction
+	cx := x
+	moveControl(a.lblChartSource, cx, cy+s(4), s(66), s(20))
+	cx += s(70)
+	moveControl(a.chartComboSource, cx, cy, s(182), s(140))
+	cx += s(182) + gap
+	moveControl(a.btnChartLoad, cx, cy, s(116), rowH)
+	cx += s(116) + gap
+	moveControl(a.btnChartPick, cx, cy, s(64), rowH)
+	cx += s(64) + s(12)
+
+	moveControl(a.lblChartMetric, cx, cy+s(4), s(62), s(20))
+	cx += s(64)
+	moveControl(a.chartComboMetric, cx, cy, s(126), s(120))
+	cx += s(126) + s(10)
+
+	moveControl(a.lblChartDir, cx, cy+s(4), s(90), s(20))
+	cx += s(92)
+	dirW := (x + w) - cx
+	if dirW < s(130) {
+		dirW = s(130)
+	}
+	moveControl(a.chartComboDir, cx, cy, dirW, s(120))
+	cy += rowH + s(8)
+
+	// Toolbar Row 2: Zoom +, Zoom -, Pan <, Pan >, Reset, Hide gaps > 60s checkbox, Zoom status
+	cx = x
+	smallBtnW := s(32)
+	moveControl(a.btnChartZoomIn, cx, cy, smallBtnW, rowH)
+	cx += smallBtnW + s(4)
+	moveControl(a.btnChartZoomOut, cx, cy, smallBtnW, rowH)
+	cx += smallBtnW + s(8)
+	moveControl(a.btnChartPanLeft, cx, cy, smallBtnW, rowH)
+	cx += smallBtnW + s(4)
+	moveControl(a.btnChartPanRight, cx, cy, smallBtnW, rowH)
+	cx += smallBtnW + s(8)
+	moveControl(a.btnChartReset, cx, cy, s(118), rowH)
+	cx += s(118) + s(14)
+	moveControl(a.chkChartGaps, cx, cy+s(3), s(196), s(22))
+	cx += s(200)
+	zoomLblW := (x + w) - cx
+	if zoomLblW < s(80) {
+		zoomLblW = s(80)
+	}
+	moveControl(a.lblChartZoom, cx, cy+s(5), zoomLblW, s(18))
+	cy += rowH + s(8)
+
+	// Main Split Area: Left = Win32 GDI Chart Canvas, Right = Logical Disks & Processes filter sidebar
+	remH := (y + h) - cy
+	if remH < s(180) {
+		remH = s(180)
+	}
+	sideW := s(276)
+	if w < s(960) {
+		sideW = s(248)
+	}
+	canvasW := w - sideW - s(10)
+	if canvasW < s(320) {
+		canvasW = s(320)
+	}
+
+	moveControl(a.chartCanvas, x, cy, canvasW, remH)
+
+	sideX := x + canvasW + s(10)
+	volH := (remH * 36) / 100
+	if volH < s(120) {
+		volH = s(120)
+	}
+	procY := cy + volH + s(8)
+	procH := (y + h) - procY
+
+	// Sidebar Top: Logical Disks checkbox list
+	moveControl(a.grpChartVols, sideX, cy, sideW, volH)
+	miniBtnW := s(50)
+	miniBtnH := s(21)
+	moveControl(a.btnChartVolAll, sideX+sideW-miniBtnW*2-s(14), cy+s(18), miniBtnW, miniBtnH)
+	moveControl(a.btnChartVolNone, sideX+sideW-miniBtnW-s(10), cy+s(18), miniBtnW, miniBtnH)
+	moveControl(a.lvChartVols, sideX+s(8), cy+s(43), sideW-s(16), volH-s(51))
+
+	// Sidebar Bottom: Processes checkbox list
+	moveControl(a.grpChartProcs, sideX, procY, sideW, procH)
+	moveControl(a.btnChartProcAll, sideX+sideW-miniBtnW*2-s(14), procY+s(18), miniBtnW, miniBtnH)
+	moveControl(a.btnChartProcNone, sideX+sideW-miniBtnW-s(10), procY+s(18), miniBtnW, miniBtnH)
+	moveControl(a.lvChartProcs, sideX+s(8), procY+s(43), sideW-s(16), procH-s(51))
+
+	procInvalidateRect.Call(uintptr(a.chartCanvas), 0, 0)
 }
 
 func (a *appWindow) applyTabVisibility() {
@@ -1272,6 +1515,38 @@ func (a *appWindow) onNotify(nm *nmHdr, lParam uintptr) {
 				}
 				a.updateProcessSortHeaders()
 				a.refreshUI(true)
+			}
+		}
+
+	case idChartLvVols:
+		if nm.Code == lvnItemChanged && !a.updatingChartFilters {
+			nmlv := *(**nmListView)(unsafe.Pointer(&lParam))
+			if nmlv != nil && (nmlv.UChanged&lvifState) != 0 {
+				oldChk := (nmlv.UOldState & lvisStateImageMask) >> 12
+				newChk := (nmlv.UNewState & lvisStateImageMask) >> 12
+				if oldChk != 0 && newChk != 0 && oldChk != newChk {
+					idx := int(nmlv.IItem)
+					if idx >= 0 && idx < len(a.chartVolItems) {
+						a.chartVolSel.SetSelected(a.chartVolItems[idx].Key, newChk == 2)
+						a.rebuildChartSeries()
+					}
+				}
+			}
+		}
+
+	case idChartLvProcs:
+		if nm.Code == lvnItemChanged && !a.updatingChartFilters {
+			nmlv := *(**nmListView)(unsafe.Pointer(&lParam))
+			if nmlv != nil && (nmlv.UChanged&lvifState) != 0 {
+				oldChk := (nmlv.UOldState & lvisStateImageMask) >> 12
+				newChk := (nmlv.UNewState & lvisStateImageMask) >> 12
+				if oldChk != 0 && newChk != 0 && oldChk != newChk {
+					idx := int(nmlv.IItem)
+					if idx >= 0 && idx < len(a.chartProcItems) {
+						a.chartProcSel.SetSelected(a.chartProcItems[idx].Key, newChk == 2)
+						a.rebuildChartSeries()
+					}
+				}
 			}
 		}
 	}
@@ -1328,25 +1603,24 @@ func (a *appWindow) onCommand(id, notify uint16) {
 	case idComboDataSource:
 		if notify == cbnSelChange {
 			sel, _, _ := procSendMessageW.Call(uintptr(a.comboDataSource), cbGetCurSel, 0, 0)
-			a.dataSource = monitor.DataSource(int32(sel))
-			if (a.dataSource == monitor.SourceFile || a.dataSource == monitor.SourceCombined) && a.loadedHistory == nil {
-				// Auto-load configured JSONL if it exists when user switches to a history mode.
-				a.tryLoadHistory(strings.TrimSpace(getWindowText(a.editOutPath)), true)
-			}
-			a.refreshUI(true)
+			a.setDataSource(monitor.DataSource(int32(sel)))
 		}
-	case idBtnLoadJSONL:
+	case idChartComboSource:
+		if notify == cbnSelChange {
+			sel, _, _ := procSendMessageW.Call(uintptr(a.chartComboSource), cbGetCurSel, 0, 0)
+			a.setDataSource(monitor.DataSource(int32(sel)))
+		}
+	case idBtnLoadJSONL, idChartBtnLoad:
 		if notify == bnClicked {
 			path := strings.TrimSpace(getWindowText(a.editOutPath))
 			if a.loadedHistory != nil && a.dataSource == monitor.SourceFile && a.loadedHistory.Path != "" {
-				// Reload current output path from Параметры (or last picked file if outPath is empty)
 				if path == "" {
 					path = a.loadedHistory.Path
 				}
 			}
 			a.handleLoadJSONL(path)
 		}
-	case idBtnPickJSONL:
+	case idBtnPickJSONL, idChartBtnPick:
 		if notify == bnClicked {
 			a.handlePickJSONL()
 		}
@@ -1354,16 +1628,105 @@ func (a *appWindow) onCommand(id, notify uint16) {
 		if notify == enChange {
 			a.refreshUI(true)
 		}
+	case idChartComboMetric:
+		if notify == cbnSelChange {
+			sel, _, _ := procSendMessageW.Call(uintptr(a.chartComboMetric), cbGetCurSel, 0, 0)
+			a.chartMetric = monitor.ChartMetric(int32(sel))
+			procInvalidateRect.Call(uintptr(a.chartCanvas), 0, 0)
+		}
+	case idChartComboDir:
+		if notify == cbnSelChange {
+			sel, _, _ := procSendMessageW.Call(uintptr(a.chartComboDir), cbGetCurSel, 0, 0)
+			a.chartDir = monitor.ChartDirection(int32(sel))
+			procInvalidateRect.Call(uintptr(a.chartCanvas), 0, 0)
+		}
+	case idChartBtnZoomIn:
+		if notify == bnClicked {
+			a.chartViewport.ZoomAt(a.chartSeries, 0.5, 0.65)
+			a.updateChartZoomLabel()
+			procInvalidateRect.Call(uintptr(a.chartCanvas), 0, 0)
+		}
+	case idChartBtnZoomOut:
+		if notify == bnClicked {
+			a.chartViewport.ZoomAt(a.chartSeries, 0.5, 1.55)
+			a.updateChartZoomLabel()
+			procInvalidateRect.Call(uintptr(a.chartCanvas), 0, 0)
+		}
+	case idChartBtnPanLeft:
+		if notify == bnClicked {
+			a.chartViewport.PanBy(a.chartSeries, -0.25)
+			a.updateChartZoomLabel()
+			procInvalidateRect.Call(uintptr(a.chartCanvas), 0, 0)
+		}
+	case idChartBtnPanRight:
+		if notify == bnClicked {
+			a.chartViewport.PanBy(a.chartSeries, 0.25)
+			a.updateChartZoomLabel()
+			procInvalidateRect.Call(uintptr(a.chartCanvas), 0, 0)
+		}
+	case idChartBtnResetZoom:
+		if notify == bnClicked {
+			a.chartViewport.Reset()
+			a.updateChartZoomLabel()
+			procInvalidateRect.Call(uintptr(a.chartCanvas), 0, 0)
+		}
+	case idChartChkGaps:
+		if notify == bnClicked {
+			chk, _, _ := procSendMessageW.Call(uintptr(a.chkChartGaps), bmGetCheck, 0, 0)
+			a.chartCompressGaps = chk == bstChecked
+			a.chartViewport.Reset()
+			a.rebuildChartSeries()
+		}
+	case idChartBtnVolAll:
+		if notify == bnClicked {
+			a.chartVolSel.SelectAll()
+			a.syncFilterListCheckboxes(a.lvChartVols, a.chartVolItems, a.chartVolSel)
+			a.rebuildChartSeries()
+		}
+	case idChartBtnVolNone:
+		if notify == bnClicked {
+			a.chartVolSel.SelectNone()
+			a.syncFilterListCheckboxes(a.lvChartVols, a.chartVolItems, a.chartVolSel)
+			a.rebuildChartSeries()
+		}
+	case idChartBtnProcAll:
+		if notify == bnClicked {
+			a.chartProcSel.SelectAll()
+			a.syncFilterListCheckboxes(a.lvChartProcs, a.chartProcItems, a.chartProcSel)
+			a.rebuildChartSeries()
+		}
+	case idChartBtnProcNone:
+		if notify == bnClicked {
+			a.chartProcSel.SelectNone()
+			a.syncFilterListCheckboxes(a.lvChartProcs, a.chartProcItems, a.chartProcSel)
+			a.rebuildChartSeries()
+		}
 	}
+}
+
+func (a *appWindow) setDataSource(src monitor.DataSource) {
+	a.dataSource = src
+	procSendMessageW.Call(uintptr(a.comboDataSource), cbSetCurSel, uintptr(src), 0)
+	procSendMessageW.Call(uintptr(a.chartComboSource), cbSetCurSel, uintptr(src), 0)
+	if (a.dataSource == monitor.SourceFile || a.dataSource == monitor.SourceCombined) && a.loadedHistory == nil {
+		// Auto-load configured JSONL if it exists when switching to a history mode.
+		a.tryLoadHistory(strings.TrimSpace(getWindowText(a.editOutPath)), true)
+	}
+	a.chartViewport.Reset()
+	a.lastDataKey = ""
+	a.lastChartKey = ""
+	a.refreshUI(true)
 }
 
 func (a *appWindow) handleLoadJSONL(path string) {
 	if a.tryLoadHistory(path, false) {
-		// If currently on Live and not recording, switch to History mode automatically so loaded data is visible immediately.
 		if a.dataSource == monitor.SourceLive && !a.ctrl.Status().Running {
-			a.dataSource = monitor.SourceFile
-			procSendMessageW.Call(uintptr(a.comboDataSource), cbSetCurSel, uintptr(a.dataSource), 0)
+			a.setDataSource(monitor.SourceFile)
+			return
 		}
+		a.chartViewport.Reset()
+		a.lastDataKey = ""
+		a.lastChartKey = ""
 		a.refreshUI(true)
 	}
 }
@@ -1386,9 +1749,12 @@ func (a *appWindow) handlePickJSONL() {
 	a.lastHistoryDir = filepath.Dir(chosen)
 	if a.tryLoadHistory(chosen, false) {
 		if a.dataSource == monitor.SourceLive {
-			a.dataSource = monitor.SourceFile
-			procSendMessageW.Call(uintptr(a.comboDataSource), cbSetCurSel, uintptr(a.dataSource), 0)
+			a.setDataSource(monitor.SourceFile)
+			return
 		}
+		a.chartViewport.Reset()
+		a.lastDataKey = ""
+		a.lastChartKey = ""
 		a.refreshUI(true)
 	}
 }
@@ -1638,7 +2004,7 @@ func (a *appWindow) refreshUI(force bool) {
 	case tabData:
 		a.refreshDataTab(snap, force)
 	case tabChart:
-		a.refreshChartTab(snap)
+		a.refreshChartTab(snap, force)
 	}
 }
 
@@ -1752,33 +2118,123 @@ func (a *appWindow) refreshDataTab(snap monitor.StatusSnapshot, force bool) {
 	populateRecentListView(a.lvRecent, filteredRecent)
 }
 
-func (a *appWindow) refreshChartTab(snap monitor.StatusSnapshot) {
-	var b bytes.Buffer
-	b.WriteString("Контейнер вкладки «График» готов к Этапу 5 (отрисовка на нативном Windows GDI).\r\n\r\n")
-	b.WriteString("Доступные данные для построения графика:\r\n")
-	fmt.Fprintf(&b, "  • Текущий сеанс (Live): %d временных корзин в оперативной памяти\r\n", len(snap.LiveBuckets))
+func (a *appWindow) refreshChartTab(snap monitor.StatusSnapshot, force bool) {
+	var histStamp int64
+	var histCount int
 	if a.loadedHistory != nil {
-		fmt.Fprintf(&b, "  • Загруженная история JSONL (%s): %d временных корзин",
-			a.loadedHistory.Path, a.loadedHistory.RecordCount)
-		if a.loadedHistory.RecordCount > 0 {
-			fmt.Fprintf(&b, " (%s — %s)",
-				a.loadedHistory.MinTime.Local().Format("2006-01-02 15:04:05"),
-				a.loadedHistory.MaxTime.Local().Format("2006-01-02 15:04:05"),
-			)
-		}
-		b.WriteString("\r\n")
-	} else {
-		b.WriteString("  • История JSONL: не загружена (можно загрузить на вкладке «Данные»)\r\n")
+		histStamp = a.loadedHistory.LoadedAt.UnixNano()
+		histCount = a.loadedHistory.RecordCount
 	}
-	b.WriteString("\r\nНа Этапе 5 здесь будут добавлены:\r\n")
-	b.WriteString("  - график чтения/записи (байт/сек и IOPS) на чистом GDI с двойной буферизацией;\r\n")
-	b.WriteString("  - фильтры по дискам, томам и процессам;\r\n")
-	b.WriteString("  - масштабирование временной шкалы и сжатие больших интервалов простоя.\r\n")
 
-	text := b.String()
-	if text != a.lastChartText {
-		a.lastChartText = text
-		setWindowText(a.editChartPlaceholder, text)
+	chartKey := fmt.Sprintf("src=%d|r=%d/%d|w=%d/%d|live=%d|h=%d/%d",
+		a.dataSource,
+		snap.Summary.Total.ReadOps, snap.Summary.Total.ReadBytes,
+		snap.Summary.Total.WriteOps, snap.Summary.Total.WriteBytes,
+		len(snap.LiveBuckets),
+		histStamp, histCount,
+	)
+	if !force && chartKey == a.lastChartKey {
+		return
+	}
+	a.lastChartKey = chartKey
+
+	var records []storage.BucketRecord
+	switch a.dataSource {
+	case monitor.SourceLive:
+		records = snap.LiveBuckets
+	case monitor.SourceFile:
+		if a.loadedHistory != nil {
+			records = a.loadedHistory.Records
+		}
+	case monitor.SourceCombined:
+		records = monitor.CombineHistoryAndLiveRecords(a.loadedHistory, snap.StartedAt, snap.LiveBuckets)
+	}
+
+	a.chartRawRecords = records
+	a.chartRawCount = len(records)
+
+	vols, procs := monitor.ExtractChartFilters(records)
+	a.chartVolItems = vols
+	a.chartProcItems = procs
+
+	a.populateFilterList(a.lvChartVols, vols, a.chartVolSel)
+	a.populateFilterList(a.lvChartProcs, procs, a.chartProcSel)
+
+	a.rebuildChartSeries()
+}
+
+func (a *appWindow) rebuildChartSeries() {
+	a.chartSeries = monitor.BuildChartSeries(
+		a.chartRawRecords,
+		a.chartVolSel,
+		a.chartProcSel,
+		a.chartCompressGaps,
+		monitor.DefaultGapThreshold,
+	)
+	a.updateChartZoomLabel()
+	if a.chartCanvas != 0 {
+		procInvalidateRect.Call(uintptr(a.chartCanvas), 0, 0)
+	}
+}
+
+func (a *appWindow) updateChartZoomLabel() {
+	if a.lblChartZoom == 0 {
+		return
+	}
+	zoomPct := a.chartViewport.ZoomPercent(a.chartSeries)
+	if len(a.chartSeries.Points) == 0 {
+		setWindowText(a.lblChartZoom, "Колёсико: зум  |  Перетаскивание: сдвиг  |  Двойной клик: сброс")
+		return
+	}
+	vs, ve := a.chartViewport.EffectiveRange(a.chartSeries)
+	t0 := a.chartSeries.AxisXToTime(vs).Local().Format("15:04:05")
+	t1 := a.chartSeries.AxisXToTime(ve).Local().Format("15:04:05")
+	setWindowText(a.lblChartZoom, fmt.Sprintf("Масштаб: %d%%  (%s — %s)", zoomPct, t0, t1))
+}
+
+func (a *appWindow) populateFilterList(lv windows.HWND, items []monitor.ChartFilterItem, sel *monitor.FilterSelection) {
+	if lv == 0 {
+		return
+	}
+	a.updatingChartFilters = true
+	defer func() { a.updatingChartFilters = false }()
+
+	topIdx, _, _ := procSendMessageW.Call(uintptr(lv), lvmGetTopIndex, 0, 0)
+	procSendMessageW.Call(uintptr(lv), wmSetRedraw, 0, 0)
+	procSendMessageW.Call(uintptr(lv), lvmDeleteAllItems, 0, 0)
+
+	const maxFilterRows = 300
+	limit := len(items)
+	if limit > maxFilterRows {
+		limit = maxFilterRows
+	}
+	for i := 0; i < limit; i++ {
+		it := items[i]
+		row := lvInsertRow(lv, int32(i), it.Label)
+		lvSetSubItem(lv, row, 1, collector.FormatBytes(it.TotalBytes))
+		lvSetItemChecked(lv, row, sel.IsSelected(it.Key))
+	}
+
+	if int(topIdx) > 0 && int(topIdx) < limit {
+		procSendMessageW.Call(uintptr(lv), lvmEnsureVisible, topIdx, 0)
+	}
+	procSendMessageW.Call(uintptr(lv), wmSetRedraw, 1, 0)
+	procInvalidateRect.Call(uintptr(lv), 0, 1)
+}
+
+func (a *appWindow) syncFilterListCheckboxes(lv windows.HWND, items []monitor.ChartFilterItem, sel *monitor.FilterSelection) {
+	if lv == 0 {
+		return
+	}
+	a.updatingChartFilters = true
+	defer func() { a.updatingChartFilters = false }()
+
+	limit := len(items)
+	if limit > 300 {
+		limit = 300
+	}
+	for i := 0; i < limit; i++ {
+		lvSetItemChecked(lv, int32(i), sel.IsSelected(items[i].Key))
 	}
 }
 
@@ -1982,7 +2438,7 @@ func (a *appWindow) createControl(className, text string, style, exStyle uint32,
 }
 
 func (a *appWindow) cleanupFonts() {
-	for _, f := range []windows.Handle{a.fontUI, a.fontBold, a.fontMono} {
+	for _, f := range []windows.Handle{a.fontUI, a.fontBold, a.fontMono, a.fontSmall, a.fontSmallBold} {
 		if f != 0 {
 			procDeleteObject.Call(uintptr(f))
 		}
@@ -2149,6 +2605,18 @@ func lvSetSubItem(lv windows.HWND, row, subItem int32, text string) {
 	}
 	procSendMessageW.Call(uintptr(lv), lvmSetItemTextW, uintptr(row), uintptr(unsafe.Pointer(&item)))
 	runtime.KeepAlive(textPtr)
+}
+
+func lvSetItemChecked(lv windows.HWND, row int32, checked bool) {
+	stateImg := uint32(1 << 12) // unchecked
+	if checked {
+		stateImg = uint32(2 << 12) // checked
+	}
+	item := lvItemW{
+		State:     stateImg,
+		StateMask: lvisStateImageMask,
+	}
+	procSendMessageW.Call(uintptr(lv), lvmSetItemState, uintptr(row), uintptr(unsafe.Pointer(&item)))
 }
 
 func enableDPIAwareness() {

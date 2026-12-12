@@ -93,9 +93,9 @@ func AggregateRecords(records []storage.BucketRecord) collector.Snapshot {
 	return agg.Snapshot()
 }
 
-// CombineHistoryAndLive merges historical file records with current live session buckets without
+// CombineHistoryAndLiveRecords merges historical file records with live session buckets without
 // double-counting records already flushed by the currently active session.
-func CombineHistoryAndLive(hist *LoadedHistory, sessionStart time.Time, liveBuckets []storage.BucketRecord) (collector.Snapshot, []storage.BucketRecord) {
+func CombineHistoryAndLiveRecords(hist *LoadedHistory, sessionStart time.Time, liveBuckets []storage.BucketRecord) []storage.BucketRecord {
 	var merged []storage.BucketRecord
 	if hist != nil && len(hist.Records) > 0 {
 		if sessionStart.IsZero() {
@@ -110,7 +110,13 @@ func CombineHistoryAndLive(hist *LoadedHistory, sessionStart time.Time, liveBuck
 		}
 	}
 	merged = append(merged, liveBuckets...)
+	return merged
+}
 
+// CombineHistoryAndLive merges historical file records with current live session buckets without
+// double-counting records already flushed by the currently active session.
+func CombineHistoryAndLive(hist *LoadedHistory, sessionStart time.Time, liveBuckets []storage.BucketRecord) (collector.Snapshot, []storage.BucketRecord) {
+	merged := CombineHistoryAndLiveRecords(hist, sessionStart, liveBuckets)
 	return AggregateRecords(merged), LatestRecords(merged, 300)
 }
 

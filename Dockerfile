@@ -6,7 +6,7 @@ ENV CGO_ENABLED=0 \
     GOOS=windows \
     GOARCH=amd64 \
     APP_NAME=disk-monitor \
-    APP_VERSION=0.4.0-stage4
+    APP_VERSION=1.0.0
 
 # Cache Go module dependencies
 COPY go.mod go.sum* ./
